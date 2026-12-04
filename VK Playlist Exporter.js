@@ -1,5 +1,5 @@
 /*
- * VK Playlist Exporter
+ * VK Playlist Exporter 
  * Экспорт плейлистов и музыки пользователя VK в TXT.
  * Формат строк: Название - Исполнитель
  *
@@ -39,7 +39,7 @@
     raw = raw.replace(/^playlist_?/, '');
 
     const parts = raw.split('_').filter(Boolean);
-    if (parts.length === 0) return null;
+    if (parts.length < 2) return null;
 
     const ownerId = Number(parts.shift());
     const playlistId = Number(parts.shift());
@@ -274,7 +274,7 @@
     const tracks = [];
     const failedChunks = [];
 
-    for (let index = 0; index === 0; index += CHUNK_SIZE) {
+    for (let index = 0; index < audioIds.length; index += CHUNK_SIZE) {
       if (cancelled || disposed) break;
 
       const chunk = audioIds.slice(index, index + CHUNK_SIZE);
@@ -388,8 +388,8 @@
           (total ? ` / ${total}` : '')
         );
 
-        if (items.length === 0) break;
-      } while (total === null || offset === total);
+        if (items.length < PAGE_SIZE) break;
+      } while (total === null || offset < total);
 
       setProgress(96);
       return {
@@ -434,7 +434,7 @@
       }
 
       const body = await response.text();
-      const match = body.match(/([\s\S]+?)/);
+      const match = body.match(/<!--([\s\S]+?)-->/);
 
       if (!match) break;
 
@@ -464,7 +464,7 @@
         setProgress(10 + Math.min(1, tracks.length / total) * 85);
       }
       setStatus(`Загрузка через резервный метод: ${tracks.length} / ${total}`);
-    } while (total === null || offset === total);
+    } while (total === null || offset < total);
 
     if (!tracks.length) {
       throw new Error('Не удалось получить музыку через VK API или AJAX fallback.');
@@ -487,9 +487,9 @@
   }
 
   function escapeHtml(value) {
-    return value.replace(/[&/]/g, character => ({
+    return value.replace(/[&<>]/g, character => ({
       '&': '&amp;',
-      '/': '&lt;',
+      '<': '&lt;',
       '>': '&gt;'
     })[character]);
   }
@@ -513,7 +513,7 @@
       if (!blobUrl) return;
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.download = `${(data.title || 'vk-playlist').replace(/[\\/:"*?|""]/g, '_')}.txt`;
+      link.download = `${(data.title || 'vk-playlist').replace(/[\\/:*?"<>|]/g, '_')}.txt`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -533,11 +533,11 @@
 
       win.document.open();
       win.document.write(
-        'doctype html>html>head>meta charset="utf-8">' +
-        `${escapeHtml(data.title || 'VK Playlist')}` +
-        '/head>body style="font:14px/1.55 monospace;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere">' +
-        `pre style="white-space:pre-wrap;font:inherit">${escapeHtml(resultText)}` +
-        '/body>/html>html'
+        '<!doctype html><html><head><meta charset="utf-8">' +
+        `<title>${escapeHtml(data.title || 'VK Playlist')}</title>` +
+        '</head><body style="font:14px/1.55 monospace;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere">' +
+        `<pre style="white-space:pre-wrap;font:inherit">${escapeHtml(resultText)}</pre>` +
+        '</body></html>'
       );
       win.document.close();
       setStatus('Текст открыт в новой вкладке.');
@@ -560,7 +560,7 @@
       !clean(track?.artist ?? track?.performer)
     ).length;
 
-    const partial = data.expected != null && lines.length === data.expected;
+    const partial = data.expected != null && lines.length < data.expected;
     const failed = data.failedChunks?.length || 0;
 
     let message = `Готово: ${lines.length}`;
